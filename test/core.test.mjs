@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parsePairs,planConnections,worksheet} from '../core.mjs';
+test('two pairs share host control and retain distinct user connections',()=>{const p=planConnections('Ada, Utah, URSA, 2\nBen, Utah, Editor, 1');assert.deepEqual([p.control,p.primary,p.auxiliary,p.connections,p.directionalLinks],[1,2,3,6,12]);});
+test('moving a pair to another host requires another control pair',()=>{const p=planConnections('Ada, Utah, U, 0\nAda, UCLA, U, 0');assert.equal(p.control,2);assert.equal(p.directionalLinks,8);});
+test('primary is always planned before its auxiliary channels',()=>{const p=planConnections('A,H,B,3');assert.equal(p.steps.length,3);assert.match(p.steps[1],/primary/);assert.match(p.steps[2],/After that primary exists/);});
+test('empty worksheet creates no phantom control connection',()=>{const p=planConnections(' \n');assert.equal(p.connections,0);assert.deepEqual(p.steps,[]);});
+test('duplicates rejected after trimming but names remain case sensitive',()=>{assert.throws(()=>parsePairs(' A,H,B,0\nA, H , B,2'),/already/);assert.equal(parsePairs('A,H,B,0\na,H,B,0').length,2);});
+test('rejects malformed counts and names without coercion',()=>{for(const s of ['A,H,B,-1','A,H,B,1.5','A,H,B,','A,H,B,64','A,H,B,Infinity','A,H,B,1e1',',H,B,1','A,H,B,1,extra'])assert.throws(()=>parsePairs(s));});
+test('validates limits and CRLF, and preserves Unicode names',()=>{assert.equal(parsePairs('हैलो,H,B,63\r\n')[0].auxiliary,63);assert.throws(()=>parsePairs(Array.from({length:25},(_,i)=>`${i},H,B,0`).join('\n')));assert.throws(()=>parsePairs('x'.repeat(12001)));assert.throws(()=>parsePairs(null));});
+test('export has inventory, dependency order and historical limits',()=>{const s=worksheet(planConnections('A,H,B,1'));assert.match(s,/Total connections: 3; directional links: 6/);assert.match(s,/obsoleted by RFC 33/);assert.match(s,/No link assignment/);});
